@@ -1,0 +1,8 @@
+AURA — Autonomous Universal Runtime Agent
+Copyright 2026 The AURA authors (firstboy219/aura)
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software developed by third parties, under their own licenses
+(MIT, BSD, Apache-2.0, ISC); see core/go/go.mod and the dependency audit in
+benchmarks/reports/p9-supply-chain-20261110.md.

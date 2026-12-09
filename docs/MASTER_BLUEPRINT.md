@@ -11,6 +11,8 @@
 | Status | Product direction, business model, architecture direction, implementation-agent choice (Claude Code), and Browser Automation and Owner Communication Agent capability additions: owner-approved. Detailed technical decisions remain subject to Phase 0 ADRs and owner approval. |
 | Supersedes | v1.3.10 and earlier |
 
+**Changes in v1.3.12 (license):** AURA becomes open source under Apache-2.0 (ADR-0086); §16 closed-source strategy is superseded.
+
 **Changes in v1.3:** replaces the open-core strategy with a proprietary/closed-source commercial model; defines Standard subscription as one dedicated VM per workspace; defines Enterprise customer-hosted deployment with licensed source access to AURA Core/runtime only and Enterprise AURA-hosted deployment; introduces a separate Commercial & Deployment Control Plane; adds Enterprise integration and governance as long-term capabilities without changing the Agent Core; clarifies capability tokens, P1 worker trust, SSRF/path controls, idempotency/recovery, budget reservations, prompt-injection baseline, event privacy, A1 approval behavior, model fallback, and capability-safe claims. The existing Go Core + Python Worker architecture, 12 logical engines, four differentiating pillars, Jarvis boundary, and P0–P9 dependency order are retained and refined.
 
 **Changes in v1.3.1 (review fixes):** adds Part G and Part H headings to match Section 0; adds Section 16.9 (self-evolution in managed and licensed deployments: overlays on signed base releases, no cross-workspace learning), Section 16.10 (Standard VM access boundary), Section 16.11 (third-party license policy for a proprietary product with Enterprise source delivery); adds personal-data-protection compliance to Section 17.4; adds Section 19 (Open Owner Decisions with safe defaults). No change to Phase 0 or Phase 1 scope.
@@ -80,7 +82,7 @@ Reading less is not permission to ignore a rule: if a milestone could affect sec
 
 ## 1. Product Definition
 
-AURA is a proprietary, modular, model-agnostic **autonomous agent runtime and platform**. It turns an objective into completed work by planning, acting through authorized tools, observing outcomes, verifying results, recovering from failure, and learning from validated experience. It operates under explicit permissions, budgets, policy, audit, and human oversight.
+AURA is an open-source (Apache-2.0, ADR-0086), modular, model-agnostic **autonomous agent runtime and platform**. It turns an objective into completed work by planning, acting through authorized tools, observing outcomes, verifying results, recovering from failure, and learning from validated experience. It operates under explicit permissions, budgets, policy, audit, and human oversight.
 
 AURA is not a chatbot wrapper. Its core value is **reliable autonomous completion**: a task given to AURA is completed, explicitly waiting for a person or external dependency, or explicitly failed with a reason. It must not silently disappear, duplicate side effects, exceed its budget, or claim success without evidence.
 
@@ -94,7 +96,7 @@ AURA is designed to be:
 - A standalone autonomous agent product.
 - A reusable Agent Core for other applications through documented, versioned APIs and SDKs.
 - An extensible runtime for tools, skills, workflows, and specialist agents.
-- A commercial, closed-source product operated by the AURA company, with controlled source-code licensing for Enterprise deployments as defined in Part F.
+- A commercial, closed-source product operated by the AURA company, with controlled source-code licensing for Enterprise deployments as defined in Part F. *(superseded by ADR-0086: Apache-2.0 open source)*
 
 ## 1.1 Positioning: Four Differentiating Pillars
 
@@ -179,7 +181,7 @@ Self-evolution beyond L1, AURA Lab, AUL, live voice and vision, camera/screen pe
 
 ### 3.3 Security is not obscurity
 
-AURA is proprietary and closed-source for commercial/IP reasons. **Security MUST NOT rely on source-code secrecy.** Threat modeling, capability enforcement, isolation, verification, secure defaults, signing, audit, and patching remain mandatory. Public documentation/specifications may be provided where useful without disclosing proprietary implementation source. AUL's language specification may be documented publicly or privately as a product decision, but its secrecy is never a security boundary.
+AURA is open source under Apache-2.0 (ADR-0086, superseding v1.3's closed-source model). **Security MUST NOT rely on source-code secrecy.** Threat modeling, capability enforcement, isolation, verification, secure defaults, signing, audit, and patching remain mandatory. Public documentation/specifications may be provided where useful without disclosing proprietary implementation source. AUL's language specification may be documented publicly or privately as a product decision, but its secrecy is never a security boundary.
 
 ## 4. Honesty Statement
 
@@ -1366,6 +1368,8 @@ AURA is an independent product and an independent repository. It has no runtime,
 - Any future integration with an external product is a new owner decision, made after the relevant phase, and designed as an adapter that uses AURA's public API. It is not part of the current roadmap.
 
 ## 16. Proprietary / Closed-Source Commercial Strategy
+
+> **Superseded (2026-12-09, ADR-0086):** AURA's runtime is now open source under Apache-2.0. This section is kept as history; where it says closed-source, private repository or no community edition, ADR-0086 applies. The commercial model is services around the open runtime (managed workspaces, enterprise support); the Commercial Control Plane may remain non-public. Dependency license rules (§16.11) still apply.
 
 ### 16.1 Ownership and distribution model
 

@@ -1,6 +1,6 @@
 # AURA — Autonomous Universal Runtime Agent
 
-Proprietary agent runtime: Go Core (hands + keys) + Python worker (brain, no keys) + SQLite.
+Open-source (Apache-2.0) agent runtime: Go Core (hands + keys) + Python worker (brain, no keys) + SQLite.
 Product direction: `docs/MASTER_BLUEPRINT.md` (v1.3.11, owner-controlled). Rules: `AGENTS.md`.
 
 **Status:** P1 accepted; P2 (agent loop, tools, supervisor, subagents, MCP, console) and most of P3 (memory, identity/Charter
@@ -42,3 +42,6 @@ sudo ./dev image     # build aura-core:local (does not start anything)
 ## Layout
 `core/go` Go Core · `intelligence/python` worker · `contracts/` OpenAPI + JSON-RPC schemas · `benchmarks/` RS-1…RS-12
 scenarios, runners, reports · `deploy/` Dockerfiles, compose, config, host setup · `docs/` specs and ADRs.
+
+## License
+Apache License 2.0 — see `LICENSE` and `NOTICE`. Decision: `docs/ADR/0086-apache-2-license.md`.
