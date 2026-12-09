@@ -661,9 +661,10 @@ def validate_steps(steps: list, granted: list[str], start: int = 1) -> list[dict
         if field and not s.get(field) and tool != "calc":
             raise StepFailure(f"step {i}: {tool} needs {field}", "invalid_plan")
         if tool == "calc" and s.get("expression") and not is_arithmetic(s.get("expression")):
-            raise StepFailure(f"step {i}: calc expression {str(s.get('expression'))[:80]!r} is not plain arithmetic; use only "
-                              "numbers, + - * / ^ ( ) and round/abs/min/max/sqrt, or set expression to null to compute it "
-                              "from the observations at step time", "invalid_plan")
+            # A placeholder such as "(sum_of_scores) / (count_of_scores)" names numbers the plan does not have yet. Computing the
+            # expression from the observations at step time is exactly what a null expression means, so defer it instead of
+            # failing the whole plan (eval 2026-12-09, E06).
+            s = dict(s, expression=None)
         if (tool.startswith(("mcp.", "l2.", "connector.", "info.")) or tool == JARVIS_TOOL) and not _json_object(s.get("input")):
             raise StepFailure(f"step {i}: {tool} needs input as a JSON object", "invalid_plan")
         if tool == "browser.upload" and not s.get("path"):

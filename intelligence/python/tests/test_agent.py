@@ -218,10 +218,13 @@ def test_is_arithmetic(expr, ok):
     assert agent.is_arithmetic(expr) is ok
 
 
-def test_plan_with_non_arithmetic_calc_is_invalid():
-    steps = [{"step_no": 1, "description": "total", "tool_id": "calc", "expression": "sum(amount)"}]
-    with pytest.raises(agent.StepFailure, match="not plain arithmetic"):
-        agent.validate_steps(steps, ["calc"])
+def test_plan_with_non_arithmetic_calc_defers_the_expression():
+    # A placeholder expression is computed from the observations at step time (null), not a reason to reject the plan.
+    for expr in ("sum(amount)", "(sum_of_scores) / (count_of_scores)"):
+        steps = [{"step_no": 1, "description": "total", "tool_id": "calc", "expression": expr}]
+        assert agent.validate_steps(steps, ["calc"])[0]["expression"] is None
+    ok = [{"step_no": 1, "description": "total", "tool_id": "calc", "expression": "(80 + 95) / 2"}]
+    assert agent.validate_steps(ok, ["calc"])[0]["expression"] == "(80 + 95) / 2"
 
 
 def test_owner_context_renders_unanswered_question():
