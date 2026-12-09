@@ -9,7 +9,7 @@ import (
 )
 
 // calc evaluates arithmetic exactly with rational numbers (Blueprint P2: numbers
-// in results are produced or recomputed with calc). Supported: + - * / ^
+// in results are produced or recomputed with calc). Supported: + - * / ^ (also written **)
 // (integer exponents), parentheses, unary minus, and functions round(x, n),
 // abs(x), min(a, b, ...), max(a, b, ...), sqrt(x) (approximate, flagged).
 
@@ -160,10 +160,14 @@ func (p *calcParser) power() (*big.Rat, error) {
 	if err != nil {
 		return nil, err
 	}
-	if p.peek() != '^' {
+	switch {
+	case p.peek() == '^':
+		p.pos++
+	case p.peek() == '*' && p.pos+1 < len(p.s) && p.s[p.pos+1] == '*': // "**", the power operator of Python and most models
+		p.pos += 2
+	default:
 		return base, nil
 	}
-	p.pos++
 	exp, err := p.power() // right-associative
 	if err != nil {
 		return nil, err

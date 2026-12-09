@@ -252,7 +252,9 @@ Rules:
 - Fetch or read everything a write step needs before that write step.
 - Set fields that a tool does not use to null.
 - completion_criteria: 1-5 short, checkable statements about the produced output (e.g. "reports/summary.md contains
-  a summary of each page with its source link").
+  a summary of each page with its source link"). Each must be provable from the files written or the pages read.
+  Never write criteria about the plan, the steps or the tools used (the Core enforces those), and never absolute
+  negatives that no excerpt can prove ("no other content", "nothing else is included").
 - When the objective allows items that cannot be obtained to be reported as unavailable (e.g. "tidak tersedia",
   "hasil sebagian", "partial"), write each such criterion as
   "<item> is given with its source, or stated as unavailable" — never require data the objective says may be missing.
@@ -311,7 +313,8 @@ DESIGN_RULE = ('You can also redesign the owner\'s app. If the owner asks to cha
                '{screens}. A separate designer then builds the new screen. Otherwise set "design" to null.')
 
 ASK_RULE_ALLOWED = ('If the objective is genuinely ambiguous so that any plan would be a guess (for example it does not '
-                    'say which source, file or time), set "question" to ONE specific question for the owner and return '
+                    'say which source, file or time, or it points at something never named: "the page I mean", "that file", '
+                    '"it"; an allowed domain alone does not name the page), set "question" to ONE specific question for the owner and return '
                     'no steps. Otherwise set "question" to null. Do not ask about things you can decide sensibly. Never ask what '
                     'the owner wants in reply to a greeting, a test message or small talk: that needs no question. '
                     'Write the question in the language of the objective.')
@@ -678,12 +681,24 @@ def validate_steps(steps: list, granted: list[str], start: int = 1) -> list[dict
     return clean
 
 
+_META_CRITERION = re.compile(
+    r"\b(the|this|my)\s+plan\b|\bsteps?\b.*\b(tools?|sequential|order)\b|\ballowed\s+tools?\b|\bonly\s+(the\s+)?(granted|allowed)\b"
+    r"|^\s*(no\s+other\s+content|nothing\s+else)\b", re.IGNORECASE)
+
+
+def checkable_criteria(criteria: list) -> list[str]:
+    """Drop criteria no evidence can prove: statements about the plan or process (the Core enforces tools and order) and
+    absolute negatives about content ("no other content"). A model-written criterion like that fails verification of
+    correct work and sends the task into useless replans (eval 2026-12-09, E07/E08)."""
+    return [str(c)[:300] for c in criteria if isinstance(c, str) and c.strip() and not _META_CRITERION.search(c)][:5]
+
+
 def validate_plan(out: dict, granted: list[str]) -> dict:
     """Kept for callers that only need step validation (P1 API)."""
     steps = validate_steps(out.get("steps") or [], granted)
     # No placeholder criterion: without criteria the Core skips model verification
     # (and says so) instead of "verifying" something vacuous.
-    criteria = [str(c)[:300] for c in (out.get("completion_criteria") or [])][:5]
+    criteria = checkable_criteria(out.get("completion_criteria") or [])
     return {"steps": steps, "completion_criteria": criteria, "question": None}
 
 
@@ -783,10 +798,16 @@ def review(ch: Channel, params: dict) -> dict:
     if out.get("ok") is False and out.get("revised_steps"):
         try:
             revised = {"steps": validate_steps(out["revised_steps"], granted),
-                       "completion_criteria": plan_doc.get("completion_criteria") or [], "question": None}
+                       "completion_criteria": checkable_criteria(plan_doc.get("completion_criteria") or []), "question": None}
         except StepFailure:
             revised = None
     return {"ok": bool(out.get("ok")), "issues": [str(i)[:300] for i in (out.get("issues") or [])][:10], "revised": revised}
+
+
+def failed_urls(steps: list) -> set[str]:
+    """Addresses a web.fetch step of this task already failed on (also when that step was later superseded by a replan)."""
+    return {str(s["url"]) for s in steps if isinstance(s, dict) and s.get("tool_id") == "web.fetch" and s.get("url")
+            and (s.get("state") == "FAILED" or "step_failed" in str(s.get("reason") or "") or "tool_failed" in str(s.get("reason") or ""))}
 
 
 def replan(ch: Channel, params: dict) -> dict:
@@ -811,6 +832,12 @@ def replan(ch: Channel, params: dict) -> dict:
         out = res.get("structured") or {}
         try:
             steps = validate_steps(out.get("steps") or [], granted, start)
+            dead = failed_urls(params.get("steps", []))
+            again = [s["url"] for s in steps if s["tool_id"] == "web.fetch" and s.get("url") in dead]
+            if again:
+                raise StepFailure("the new plan fetches " + ", ".join(sorted(set(again))) + " again, which already failed in "
+                                  "this task. Do not fetch it again: work with what is available and, where the objective "
+                                  "allows, state that page as unavailable in the report.", "invalid_plan")
             written = {s["path"] for s in steps if s["tool_id"] == "workspace.write"}
             inputs = input_paths(steps + list(params.get("steps", [])), params.get("attachments"))
             missing = [p for p in expected_outputs(objective) if p not in written and p not in already and p not in inputs]
@@ -827,7 +854,7 @@ def replan(ch: Channel, params: dict) -> dict:
             messages = messages + [{"role": "assistant", "content": json.dumps(out)[:8000]},
                                    {"role": "user", "content": f"Your plan is not acceptable: {e} Reply with the corrected plan."}]
             continue
-        criteria = [str(c)[:300] for c in (out.get("completion_criteria") or [])][:5]
+        criteria = checkable_criteria(out.get("completion_criteria") or [])
         return {"steps": steps, "completion_criteria": criteria, "question": None}
     raise StepFailure("unreachable", "invalid_plan")
 

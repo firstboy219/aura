@@ -330,6 +330,8 @@ func (e *Engine) drive(parent context.Context, t *task.Task) {
 	if t.StartedAt != nil {
 		start = *t.StartedAt
 	}
+	// waiting is not work time either: an event, a timer, a subagent or the owner's answer may take hours (ADR-0090)
+	start += e.waitedMs(parent, t.ID)
 	deadline := time.UnixMilli(start).Add(wall)
 	ctx, cancel := context.WithDeadline(parent, deadline)
 	e.mu.Lock()
@@ -462,6 +464,7 @@ type session struct {
 	executed   bool   // the accepted tool call succeeded
 	approvalID string // set when the call was queued for approval
 	waitID     string // set when the step parked the task on a supervisor wait
+	waitedMs   int64  // time this task spent in finished waits, excluded from its wall budget (ADR-0090)
 	fatal      error  // a Core-side error (budget, halt) that ends the task
 	denied     bool   // a request in this call was denied by policy: no replanning around it
 }
@@ -480,7 +483,7 @@ func (e *Engine) newSession(ctx context.Context, t *task.Task) (*session, error)
 	if err != nil {
 		return nil, err
 	}
-	s := &session{t: t, gen: gen}
+	s := &session{t: t, gen: gen, waitedMs: e.waitedMs(ctx, t.ID)}
 	sc := policy.Scopes{Tools: t.Scope.Tools, AllowDomains: t.Scope.AllowDomains, PathPrefix: ""}
 	expires := time.Now().Add(time.Duration(t.Budget.MaxWallSeconds) * time.Second).UnixMilli()
 	err = e.st.Write(ctx, func(tx *sql.Tx) error {
@@ -507,7 +510,17 @@ func deadlineOf(s *session) (int64, bool) {
 	if s.t.StartedAt != nil {
 		start = *s.t.StartedAt
 	}
-	return start + int64(s.t.Budget.MaxWallSeconds)*1000, true
+	return start + s.waitedMs + int64(s.t.Budget.MaxWallSeconds)*1000, true
+}
+
+// waitedMs is the time a task spent in waits that have ended: supervisor waits (event, time, subagent tasks) and answered
+// clarification questions. The wall budget limits work, not waiting (ADR-0090); an open wait is not counted, because the task
+// is not being driven while it waits.
+func (e *Engine) waitedMs(ctx context.Context, taskID string) int64 {
+	var w, q int64
+	e.st.R.QueryRowContext(ctx, "select coalesce(sum(satisfied_at - created_at),0) from task_waits where task_id=? and satisfied_at is not null and satisfied_at > created_at", taskID).Scan(&w)
+	e.st.R.QueryRowContext(ctx, "select coalesce(sum(answered_at - created_at),0) from task_inputs where task_id=? and answered_at is not null and answered_at > created_at", taskID).Scan(&q)
+	return w + q
 }
 
 func (e *Engine) callWorker(ctx context.Context, s *session, method string, params any) (json.RawMessage, error) {

@@ -33,7 +33,15 @@ func TestTriggerCreatesTaskOncePerSlot(t *testing.T) {
 	h.eng.TriggerAction(ctx, tr.ID, "run") // due now
 	h.eng.RunTriggers(ctx)
 	h.eng.RunTriggers(ctx) // the same slot must not run twice
+	// The engine's own scheduler loop may claim the slot concurrently and submit the task a moment later: wait for it.
 	var n int
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if h.st.R.QueryRow("select count(*) from tasks where idempotency_key like 'trigger:%'").Scan(&n); n > 0 {
+			break
+		}
+	}
+	h.eng.RunTriggers(ctx)
+	time.Sleep(50 * time.Millisecond)
 	h.st.R.QueryRow("select count(*) from tasks where idempotency_key like 'trigger:%'").Scan(&n)
 	if n != 1 {
 		t.Fatalf("trigger fired %d times for one slot", n)

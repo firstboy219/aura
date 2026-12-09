@@ -135,12 +135,16 @@ type Config struct {
 			FollowResults bool `yaml:"follow_results" json:"follow_results"`
 		} `yaml:"web.fetch" json:"web.fetch"`
 		WebSearch struct {
-			Provider      string `yaml:"provider" json:"provider"` // chromium | wikipedia | brave | none
+			Provider      string `yaml:"provider" json:"provider"` // chromium | searxng | wikipedia | brave | none
 			WikipediaLang string `yaml:"wikipedia_lang" json:"wikipedia_lang"`
 			// Chromium (ADR-0062): result pages of these engines, read in the isolated browser, in order.
 			Engines      []string `yaml:"engines" json:"engines"`
 			BraveKeyFile string   `yaml:"brave_key_file" json:"brave_key_file"`
-			MaxResults   int      `yaml:"max_results" json:"max_results"`
+			// SearXNG (ADR-0087): a self-hosted metasearch instance. With provider searxng it is the only searcher; with provider
+			// chromium it is tried first and the scraping engines become the fallback.
+			SearxngURL     string   `yaml:"searxng_url" json:"searxng_url"`
+			SearxngEngines []string `yaml:"searxng_engines" json:"searxng_engines"`
+			MaxResults     int      `yaml:"max_results" json:"max_results"`
 		} `yaml:"web.search" json:"web.search"`
 	} `yaml:"tools" json:"tools"`
 	Approvals struct {
@@ -435,8 +439,8 @@ func (c *Config) Validate() error {
 		if !identRe.MatchString(p.ID) || providers[p.ID] {
 			add("providers.openai_compatible[%d]: id must be unique and match %s", i, identRe)
 		}
-		if !strings.HasPrefix(p.BaseURL, "https://") || p.KeyFile == "" {
-			add("providers.openai_compatible[%d]: base_url must be https and key_file is required", i)
+		if !(strings.HasPrefix(p.BaseURL, "https://") || PrivateHTTP(p.BaseURL)) || p.KeyFile == "" {
+			add("providers.openai_compatible[%d]: base_url must be https (http only for a private host: a container name, localhost or a private IP) and key_file is required", i)
 		}
 		providers[p.ID] = true
 	}
@@ -487,12 +491,21 @@ func (c *Config) Validate() error {
 				add("tools.web.search.engines: %q is not bing or duckduckgo", e)
 			}
 		}
+	case "searxng":
+		if c.Tools.WebSearch.SearxngURL == "" {
+			add("tools.web.search: provider searxng needs searxng_url")
+		}
 	case "brave":
 		if c.Tools.WebSearch.BraveKeyFile == "" {
 			add("tools.web.search: provider brave needs brave_key_file")
 		}
 	default:
-		add("tools.web.search.provider must be chromium, wikipedia, brave or none")
+		add("tools.web.search.provider must be chromium, searxng, wikipedia, brave or none")
+	}
+	if c.Tools.WebSearch.SearxngURL != "" {
+		if u, err := url.Parse(c.Tools.WebSearch.SearxngURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" {
+			add("tools.web.search.searxng_url must be http(s)://host[:port][/path] without credentials or query")
+		}
 	}
 	if c.Tools.WebSearch.MaxResults < 1 || c.Tools.WebSearch.MaxResults > 20 {
 		add("tools.web.search.max_results must be 1..20")
@@ -668,4 +681,22 @@ func ReadSecret(path string) (string, error) {
 		return "", fmt.Errorf("secret %s: empty", path)
 	}
 	return s, nil
+}
+
+// PrivateHTTP reports whether u is a plain-http URL of a host that cannot be on the public internet: a single-label name (a
+// container on a private Docker network, e.g. a local model server), localhost, or a loopback/private/link-local IP literal.
+// Local model servers rarely terminate TLS; a public host must still use https.
+func PrivateHTTP(u string) bool {
+	pu, err := url.Parse(u)
+	if err != nil || pu.Scheme != "http" || pu.User != nil {
+		return false
+	}
+	h := pu.Hostname()
+	if h == "" {
+		return false
+	}
+	if a, err := netip.ParseAddr(h); err == nil {
+		return a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast()
+	}
+	return h == "localhost" || !strings.Contains(h, ".")
 }

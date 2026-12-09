@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"aura.local/core/internal/budget"
 	"aura.local/core/internal/gateway"
 	"aura.local/core/internal/ids"
 	"aura.local/core/internal/policy"
@@ -225,6 +226,15 @@ func orDash(s string) string {
 }
 
 func (r *Router) callNexus(ctx context.Context, b gateway.Budget, req gateway.Request) (*gateway.Result, error) {
+	// max_iterations applies on this path too (ADR-0090): the gateway's own path checks it when reserving, NEXUS calls
+	// cost nothing so they never reserve, and a task with max_iterations 1 was free to call the model again.
+	if b.TaskID != "" && b.MaxCalls > 0 {
+		var calls int
+		r.St.R.QueryRowContext(ctx, "select count(*) from usage_records where task_id=? and outcome not in ('rejected','empty_output')", b.TaskID).Scan(&calls)
+		if calls >= b.MaxCalls {
+			return nil, budget.ErrIterations
+		}
+	}
 	nreq := r.build(ctx, b, req)
 	nreq.Priority = priorityOf(ctx)
 	cctx := ctx

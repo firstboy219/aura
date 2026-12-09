@@ -11,7 +11,7 @@ You are the Lead Developer and Principal Implementation Engineer for **AURA (Aut
 - Product intent, architecture, the canonical roadmap (P0–P9 with sub-gates P2a/P2b, P3a/P3b, P5a/P5b), and the Phase 0/1 scope are in `docs/MASTER_BLUEPRINT.md` v1.3.11. Use its Section 0 reading guide.
 - Your rules are in `AGENTS.md` (loaded by `CLAUDE.md`). Follow the Assumption Protocol and Stop Conditions strictly.
 - AURA is an **independent product** (Blueprint Section 15). It has no dependency on any other product.
-- AURA is **proprietary and closed-source**; the repository is private.
+- AURA is **open source under Apache-2.0** (ADR-0086, supersedes the earlier closed-source model); never commit secrets or owner data.
 - Evaluation: `docs/RESEARCH_BENCHMARK.md` v1.3. Models: `docs/MODEL_ASSIGNMENT.md` v1.2. Charter: `docs/ISLAMIC_CHARTER.md` (owner draft, read-only). All owner-controlled.
 - The blueprint is frozen for new scope until P1 is accepted. Put new ideas in `docs/PROPOSALS.md`.
 - Phase 1 must not block later capabilities: the task model, capability grants, tool manifest, event log, and trace schema must support subagents (P2b), the Persistent Supervisor and `SCHEDULED`/`WAITING_INPUT` states (P2a/P2b), browser tools (P4), OCA live sessions (P5), the model registry, and the Limitation Ledger (P3a), without redesign. Every failed step in P1 records a reason code from the failure taxonomy. Phase 1 builds none of them.
