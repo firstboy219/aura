@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -1032,8 +1033,8 @@ func (e *Engine) verify(ctx context.Context, t *task.Task, criteria []string, ev
 	return failures, nil
 }
 
-var existenceRe = regexp.MustCompile(`(?i)^\s*(?:the\s+)?(?:file\s+|output\s+)?` + "`?" + `((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,5})` + "`?" + `\s+(?:file\s+)?(?:exists|(?:is|was|has\s+been)\s+(?:successfully\s+)?(?:created|written|present|saved))` +
-	`(?:\s+(?:in|inside|within|to|into)\s+(?:the\s+)?(?:workspace|work\s+directory|working\s+directory))?\.?\s*$`)
+var existenceRe = regexp.MustCompile(`(?i)^\s*(?:the\s+)?(?:file\s+|output\s+)?` + "`?" + `((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,5})` + "`?" + `\s+(?:file\s+)?(?:exists|(?:is|was|has\s+been)\s+(?:successfully\s+)?(?:created|written|present|saved|located|stored))` +
+	`(?:\s+(?:in|inside|within|to|into)\s+(?:the\s+)?(?:workspace(?:\s+root)?|work\s+directory|working\s+directory))?\.?\s*$`)
 
 // existenceCriterion recognizes a criterion that only says a file exists
 // ("reports/a.md exists", "The file reports/a.md has been created.").
@@ -1060,13 +1061,35 @@ func noOtherFilesCriterion(c string) bool { return noOtherFilesRe.MatchString(c)
 // never what is in it.
 func sourceLabelFound(quote, criterion string, evidence []evidenceItem) bool {
 	m := sourceLabelRe.FindStringSubmatch(quote)
-	if m == nil || !strings.Contains(criterion, m[2]) {
+	if m == nil || !criterionNamesSource(criterion, m[1], m[2]) {
 		return false
 	}
 	for _, ev := range evidence {
 		if ev.Kind == m[1] && ev.Source == m[2] {
 			return true
 		}
+	}
+	return false
+}
+
+// criterionNamesSource: the criterion is about that very source — it contains the full path, or (for a file) its name with the
+// extension, or its folder spoken of as a folder ("saved in the published directory"). Such a criterion is about where and under
+// which name the file was written, which the label proves; a criterion about anything else is not.
+func criterionNamesSource(criterion, kind, source string) bool {
+	if strings.Contains(criterion, source) {
+		return true
+	}
+	if kind != "file" {
+		return false
+	}
+	low := strings.ToLower(criterion)
+	base := path.Base(source)
+	if strings.Contains(base, ".") && strings.Contains(low, strings.ToLower(base)) {
+		return true
+	}
+	if dir := path.Dir(source); dir != "." && dir != "/" {
+		d := strings.ToLower(path.Base(dir))
+		return regexp.MustCompile(`\b` + regexp.QuoteMeta(d) + `\s+(?:director(?:y|ies)|folder)\b`).MatchString(low)
 	}
 	return false
 }

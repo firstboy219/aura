@@ -58,3 +58,18 @@ func TestOneWordQuoteMatchesAWholeLine(t *testing.T) {
 		t.Error("a word that is no whole line must not match")
 	}
 }
+
+func TestSourceLabelForNameAndFolderCriteria(t *testing.T) {
+	ev := []evidenceItem{{Source: "published/example.md", Kind: "file", Content: "Example Domain …"}}
+	label := `source="file:published/example.md"`
+	for _, c := range []string{"The file is saved in the published directory", "The file is named example.md", "published/example.md exists"} {
+		if !sourceLabelFound(label, c, ev) {
+			t.Errorf("%q is about the file's name or place", c)
+		}
+	}
+	for _, c := range []string{"The file describes the example domain", "The summary is published", "example is mentioned twice"} {
+		if sourceLabelFound(label, c, ev) {
+			t.Errorf("%q is about content, a label cannot prove it", c)
+		}
+	}
+}

@@ -689,7 +689,8 @@ def validate_steps(steps: list, granted: list[str], start: int = 1) -> list[dict
 
 _META_CRITERION = re.compile(
     r"\b(the|this|my)\s+plan\b|\bsteps?\b.*\b(tools?|sequential|order)\b|\ballowed\s+tools?\b|\bonly\s+(the\s+)?(granted|allowed)\b"
-    r"|^\s*(no\s+other\s+content|nothing\s+else)\b", re.IGNORECASE)
+    r"|^\s*(no\s+other\s+content|nothing\s+else)\b"
+    r"|\b(no\s+)?steps?\s+(ask|asks|request|requests|require|requires)\b|\bask(s|ing)?\s+the\s+owner\b", re.IGNORECASE)
 
 
 def checkable_criteria(criteria: list) -> list[str]:

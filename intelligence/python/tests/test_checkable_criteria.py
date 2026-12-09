@@ -35,3 +35,8 @@ def test_failed_urls():
         {"tool_id": "workspace.write", "state": "FAILED"},
     ]
     assert failed_urls(steps) == {"https://example.com/404", "https://a.example/"}
+
+
+def test_drops_criteria_about_asking_the_owner():
+    assert checkable_criteria(["No steps ask the owner for confirmation or clarification.",
+                               "The task does not ask the owner anything.", "reports/done.md says the job is done"]) == ["reports/done.md says the job is done"]

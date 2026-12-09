@@ -28,3 +28,6 @@ against what the Core recorded. Tests: TestExistenceCriterion, TestNoOtherFilesC
 - Existence phrasing also covers "is/was/has been successfully written … to/into the workspace".
 - A one-word quote also counts when it is a whole line of an evidence item (lists with one item per line, e.g. RFC 2606 names);
   a word that is not a whole line still never matches on its own.
+- A source label also proves a criterion about the file's name ("named example.md") or folder ("saved in the published
+  directory"); "is located/stored in the workspace (root)" is an existence criterion. Criteria about asking the owner are process
+  criteria and are dropped by the worker (ADR-0090).
