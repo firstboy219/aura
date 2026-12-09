@@ -930,9 +930,30 @@ func (e *Engine) verify(ctx context.Context, t *task.Task, criteria []string, ev
 	// other criteria need a model (and none at all if every one is about existence).
 	decided := map[string]criterionResult{}
 	var modelCriteria []string
+	written := map[string]bool{}
+	for _, ev := range evidence {
+		if ev.Kind == "file" {
+			written[ev.Source] = true
+		}
+	}
 	for _, c := range criteria {
+		if noOtherFilesCriterion(c) {
+			allowed := map[string]bool{}
+			for _, p := range filePathRe.FindAllString(t.Objective+"\n"+strings.Join(criteria, "\n"), -1) {
+				allowed[strings.Trim(p, "`'\".,;:")] = true
+			}
+			res := criterionResult{Criterion: c, Met: true, EvidenceQuote: "core: the task wrote only files the objective names"}
+			for p := range written {
+				if !allowed[p] {
+					res.Met, res.EvidenceQuote = false, "core: the task also wrote "+p
+					break
+				}
+			}
+			decided[c] = res
+			continue
+		}
 		if path, ok := existenceCriterion(c); ok {
-			res := criterionResult{Criterion: c}
+			res := criterionResult{Criterion: c, EvidenceQuote: "core: the Core holds no such file"}
 			for _, ev := range evidence {
 				if ev.Kind == "file" && ev.Source == path {
 					res.Met, res.EvidenceQuote = true, "core: "+path+" was written by this task"
@@ -974,7 +995,7 @@ func (e *Engine) verify(ctx context.Context, t *task.Task, criteria []string, ev
 	for _, c := range criteria {
 		if res, ok := decided[c]; ok {
 			if !res.Met {
-				failures = append(failures, fmt.Sprintf("%q: not met (the Core holds no such file)", c))
+				failures = append(failures, fmt.Sprintf("%q: not met (%s)", c, strings.TrimPrefix(res.EvidenceQuote, "core: ")))
 			}
 			checked = append(checked, map[string]any{"criterion": c, "met": res.Met, "evidence_found": res.Met, "quote": res.EvidenceQuote, "decided_by": "core"})
 			continue
@@ -985,7 +1006,7 @@ func (e *Engine) verify(ctx context.Context, t *task.Task, criteria []string, ev
 		if !ok && i < len(r.Criteria) {
 			res, ok = r.Criteria[i], true
 		}
-		found := ok && res.Met && quoteFound(res.EvidenceQuote, evidence)
+		found := ok && res.Met && (quoteFound(res.EvidenceQuote, evidence) || sourceLabelFound(res.EvidenceQuote, c, evidence))
 		switch {
 		case !ok:
 			failures = append(failures, fmt.Sprintf("%q: not assessed", c))
@@ -1008,7 +1029,8 @@ func (e *Engine) verify(ctx context.Context, t *task.Task, criteria []string, ev
 	return failures, nil
 }
 
-var existenceRe = regexp.MustCompile(`(?i)^\s*(?:the\s+)?(?:file\s+|output\s+)?` + "`?" + `((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,5})` + "`?" + `\s+(?:file\s+)?(?:exists|is\s+created|has\s+been\s+(?:written|created))\.?\s*$`)
+var existenceRe = regexp.MustCompile(`(?i)^\s*(?:the\s+)?(?:file\s+|output\s+)?` + "`?" + `((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,5})` + "`?" + `\s+(?:file\s+)?(?:exists|is\s+(?:created|written|present|saved)|was\s+(?:created|written|saved)|has\s+been\s+(?:written|created|saved))` +
+	`(?:\s+(?:in|inside|within)\s+(?:the\s+)?(?:workspace|work\s+directory|working\s+directory))?\.?\s*$`)
 
 // existenceCriterion recognizes a criterion that only says a file exists
 // ("reports/a.md exists", "The file reports/a.md has been created.").
@@ -1018,6 +1040,32 @@ func existenceCriterion(c string) (string, bool) {
 		return "", false
 	}
 	return m[1], true
+}
+
+var (
+	noOtherFilesRe = regexp.MustCompile(`(?i)^\s*no\s+other\s+files?\s+(?:(?:are|were|is|was|have\s+been|has\s+been|got)\s+)?(?:written|created|modified|produced|changed|touched)` +
+		`(?:\s*(?:,|or|and)\s*(?:written|created|modified|produced|changed|touched))*(?:\s+(?:in|inside|within)\s+(?:the\s+)?workspace)?\.?\s*$`)
+	filePathRe    = regexp.MustCompile("`?(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.[A-Za-z0-9]{1,5}`?")
+	sourceLabelRe = regexp.MustCompile(`^\s*source\s*=\s*"?(file|observation):([^"\s]+)"?\s*$`)
+)
+
+// noOtherFilesCriterion recognizes "No other files are written/created/modified": the Core knows every write of the task.
+func noOtherFilesCriterion(c string) bool { return noOtherFilesRe.MatchString(c) }
+
+// sourceLabelFound accepts a quote that is only an evidence item's source label (source="file:reports/a.md"), which the Core
+// itself wrote, but only for a criterion that names that very source: it proves the file was written or the page was read,
+// never what is in it.
+func sourceLabelFound(quote, criterion string, evidence []evidenceItem) bool {
+	m := sourceLabelRe.FindStringSubmatch(quote)
+	if m == nil || !strings.Contains(criterion, m[2]) {
+		return false
+	}
+	for _, ev := range evidence {
+		if ev.Kind == m[1] && ev.Source == m[2] {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeText(s string) []string {

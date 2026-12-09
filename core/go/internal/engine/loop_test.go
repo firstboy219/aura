@@ -169,12 +169,15 @@ func TestQuoteFound(t *testing.T) {
 
 func TestExistenceCriterion(t *testing.T) {
 	for c, want := range map[string]string{"reports/summary.md exists": "reports/summary.md", "The file published/example.md has been created.": "published/example.md",
-		"`notes.txt` exists": "notes.txt", "output reports/a.csv is created": "reports/a.csv"} {
+		"`notes.txt` exists": "notes.txt", "output reports/a.csv is created": "reports/a.csv",
+		"reports/sorted.md exists in the workspace.": "reports/sorted.md", "The file reports/one-line.md was created in the workspace": "reports/one-line.md",
+		"reports/mean.md is saved": "reports/mean.md"} {
 		if got, ok := existenceCriterion(c); !ok || got != want {
 			t.Fatalf("%q: %q %v", c, got, ok)
 		}
 	}
-	for _, c := range []string{"reports/summary.md exists and has two sentences", "reports/summary.md contains each source link", "a summary exists"} {
+	for _, c := range []string{"reports/summary.md exists and has two sentences", "reports/summary.md contains each source link", "a summary exists",
+		"reports/summary.md exists in the workspace and lists three cities", "reports/a.md exists in the archive"} {
 		if _, ok := existenceCriterion(c); ok {
 			t.Fatalf("%q treated as a pure existence criterion", c)
 		}
