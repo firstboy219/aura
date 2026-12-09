@@ -1,6 +1,7 @@
 package llmgate
 
 import (
+	"aura.local/core/internal/config"
 	"context"
 	"fmt"
 	"io"
@@ -83,7 +84,8 @@ func TestGateForwardsAllowedCallsWithAurasKeyAndRecordsThem(t *testing.T) {
 
 func TestDefaultUpstreamsAreHTTPSAndNarrow(t *testing.T) {
 	for name, u := range Default() {
-		if !strings.HasPrefix(u.Base, "https://") || len(u.Paths) == 0 || u.Keys[""] == "" {
+		// outside providers over https only; plain http only to a private host (NEXUS on aura-net, ADR-0092)
+		if !(strings.HasPrefix(u.Base, "https://") || config.PrivateHTTP(u.Base)) || len(u.Paths) == 0 || u.Keys[""] == "" {
 			t.Fatalf("%s: %+v", name, u)
 		}
 		if allowed(u, "../secrets") || allowed(u, "") {
@@ -125,5 +127,29 @@ func TestBudgetStopsPaidCallsOnlyWhenTheMonthIsSpent(t *testing.T) {
 	}
 	if paid("groq", "chat/completions", "openai/gpt-oss-20b") || paid("openrouter", "credits", "") || !paid("openrouter", "audio/speech", "openai/gpt-4o-mini-tts") {
 		t.Fatal("paid() misjudges")
+	}
+}
+
+// ADR-0092: X-Caller (which part of JARVIS asks) reaches NEXUS, never an outside provider.
+func TestCallerHeaderOnlyForNexus(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get("X-Caller"))
+		w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	ups := map[string]Upstream{
+		"nexus":      {Base: srv.URL + "/v1", Scheme: "Bearer", Keys: map[string]string{"": "k"}, Paths: []string{"chat/completions"}},
+		"openrouter": {Base: srv.URL + "/v1", Scheme: "Bearer", Keys: map[string]string{"": "k"}, Paths: []string{"chat/completions"}},
+	}
+	g := &Gate{Upstreams: ups, Secret: func(context.Context, string) (string, error) { return "secret", nil }, Record: func(context.Context, Call) {}, HTTP: srv.Client()}
+	for _, p := range []string{"nexus", "openrouter"} {
+		req := httptest.NewRequest("POST", "/api/v1/llm/"+p+"/chat/completions", strings.NewReader(`{"model":"m"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Caller", "pahami")
+		g.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	if len(got) != 2 || got[0] != "pahami" || got[1] != "" {
+		t.Fatalf("X-Caller seen upstream: %q", got)
 	}
 }

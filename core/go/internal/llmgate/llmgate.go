@@ -68,6 +68,10 @@ func Default() map[string]Upstream {
 			Paths: []string{"chat/completions", "models", "embeddings"}},
 		"deepgram": {Base: "https://api.deepgram.com", Scheme: "Token", Keys: map[string]string{"": "vault:connector.jarvis_deepgram"},
 			Paths: []string{"v1/listen", "v1/auth/grant"}},
+		// NEXUS as JARVIS's model (owner 2026-12-09, ADR-0092): NEXUS answers with its own model when it can and asks its teacher
+		// otherwise. Internal: the NEXUS service on aura-net, with NEXUS's own service token from AURA's vault.
+		"nexus": {Base: "http://nexus-otak:8090/v1", Scheme: "Bearer", Keys: map[string]string{"": "vault:connector.nexus_otak"},
+			Paths: []string{"chat/completions", "models"}},
 	}
 }
 
@@ -162,6 +166,10 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if v := r.Header.Get(h); v != "" {
 			req.Header.Set(h, v)
 		}
+	}
+	if provider == "nexus" {
+		// which part of JARVIS asks decides which of NEXUS's skills may answer; never sent to an outside provider
+		req.Header.Set("X-Caller", r.Header.Get("X-Caller"))
 	}
 	req.Header.Set("Authorization", u.Scheme+" "+key)
 	resp, err := g.client().Do(req)
