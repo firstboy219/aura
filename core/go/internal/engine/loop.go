@@ -670,6 +670,9 @@ func (e *Engine) replan(ctx context.Context, t *task.Task, cause map[string]any)
 		if st.Reason != nil {
 			item["reason"] = *st.Reason
 		}
+		if ps, err := stepPlan(st); err == nil && ps.URL != nil && *ps.URL != "" {
+			item["url"] = *ps.URL // the replanner must know which address failed, or it fetches a known 404 again
+		}
 		summary = append(summary, item)
 		if st.StepNo >= next {
 			next = st.StepNo + 1
