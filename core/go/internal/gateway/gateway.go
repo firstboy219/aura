@@ -54,6 +54,9 @@ type Result struct {
 	FinishReason string          `json:"finish_reason"`
 	// Free says the answering route is a zero-price route (limits of the ODI layer do not apply to it).
 	Free bool `json:"free,omitempty"`
+	// NextTierSame says the next tier up (fast→standard→deep) is configured with exactly the same routes, so escalating to
+	// it would ask the same model again (ADR-0091): the worker's cascade then keeps this answer.
+	NextTierSame bool `json:"next_tier_same,omitempty"`
 }
 
 // Attempt is what a provider adapter returns for a single HTTP attempt.

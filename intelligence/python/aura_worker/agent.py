@@ -596,6 +596,11 @@ def llm(ch: Channel, params: dict) -> dict:
 
 
 def complete(ch: Channel, tier: str, system: str, user: str, schema: dict, max_tokens: int, purpose: str = "") -> dict:
+    return complete_meta(ch, tier, system, user, schema, max_tokens, purpose)[0]
+
+
+def complete_meta(ch: Channel, tier: str, system: str, user: str, schema: dict, max_tokens: int, purpose: str = "") -> tuple[dict, bool]:
+    """The structured answer, and whether the next tier up would ask the same model (ADR-0091)."""
     res = llm(ch, {
         "tier": tier,
         "purpose": purpose,
@@ -603,7 +608,7 @@ def complete(ch: Channel, tier: str, system: str, user: str, schema: dict, max_t
         "response_schema": schema,
         "max_output_tokens": max_tokens,
     })
-    return res.get("structured") or {}
+    return res.get("structured") or {}, bool(res.get("next_tier_same"))
 
 
 def cascade(ch: Channel, override: str, system: str, user: str, schema: dict, max_tokens: int, ok, purpose: str = "") -> dict:
@@ -612,13 +617,14 @@ def cascade(ch: Channel, override: str, system: str, user: str, schema: dict, ma
     last: dict = {}
     for i, tier in enumerate(tiers):
         try:
-            last = complete(ch, tier, system, user, schema, max_tokens, purpose)
+            last, same_next = complete_meta(ch, tier, system, user, schema, max_tokens, purpose)
         except RpcError as e:
             escalate = e.reason == "invalid_model_output" or e.reason.startswith(("no_route_for_tier", "all_routes_failed"))
             if not escalate or i == len(tiers) - 1:
                 raise
             continue
-        if ok(last):
+        if ok(last) or same_next:
+            # the next tier is the same model with the same prompt: a second opinion would cost a call and say the same (ADR-0091)
             return last
     return last
 

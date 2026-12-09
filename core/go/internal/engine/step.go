@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"aura.local/core/internal/budget"
+	"aura.local/core/internal/config"
 	"aura.local/core/internal/gateway"
 	"aura.local/core/internal/policy"
 	"aura.local/core/internal/rpc"
@@ -340,7 +341,31 @@ func (e *Engine) serveLLM(ctx context.Context, s *session, req *rpc.Envelope) (a
 			"prompt_chars": size, "over_budget": over}) // OL-05: prompt size per step is recorded in the trace
 		return err
 	})
+	res.NextTierSame = sameRoutes(e.cfg.Models[p.Tier], e.cfg.Models[nextTier(p.Tier)])
 	return res, nil
+}
+
+func nextTier(t string) string {
+	switch t {
+	case "fast":
+		return "standard"
+	case "standard":
+		return "deep"
+	}
+	return ""
+}
+
+// sameRoutes: two tiers configured with the same routes in the same order (one local model serving every tier).
+func sameRoutes(a, b []config.ModelRoute) bool {
+	if len(a) == 0 || len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Provider != b[i].Provider || a[i].RouteID != b[i].RouteID {
+			return false
+		}
+	}
+	return true
 }
 
 func ptr(s string) *string {
