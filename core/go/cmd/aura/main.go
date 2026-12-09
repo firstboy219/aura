@@ -1678,16 +1678,27 @@ func ownerData(c *apiClient, cmd string, rest []string, stdin io.Reader, stdout 
 		}
 		err = c.do("POST", "/skills/"+args[0]+"/"+sub, nil, nil, &out)
 	case "skill import":
-		// An owner-provided guidance skill: Markdown with a front matter of name and description.
+		// A SKILL.md in the open Agent Skills format (agentskills.io; ADR-0088), parsed and screened by the Core.
 		if len(args) != 1 || args[0] != "--stdin" {
-			return usageErr("skill import --stdin  (Markdown with name: and description: front matter)")
+			return usageErr("skill import --stdin  (a SKILL.md: --- name/description front matter ---, then Markdown)")
 		}
-		b, rerr := io.ReadAll(io.LimitReader(stdin, 8<<10))
+		b, rerr := io.ReadAll(io.LimitReader(stdin, 64<<10+1))
 		if rerr != nil {
 			return rerr
 		}
-		name, desc, body := splitSkillMarkdown(string(b))
-		err = c.do("POST", "/skills/import", map[string]any{"name": name, "triggers": skillTriggers(name + " " + desc), "notes": desc + "\n" + body}, nil, &out)
+		err = c.do("POST", "/skills/import-skill-md", map[string]string{"skill_md": string(b)}, nil, &out)
+	case "skill export":
+		if len(args) != 1 {
+			return usageErr("skill export <id>   (prints the skill as SKILL.md)")
+		}
+		var doc struct {
+			SkillMD string `json:"skill_md"`
+		}
+		if err := c.do("GET", "/skills/"+args[0]+"/skill-md", nil, nil, &doc); err != nil {
+			return err
+		}
+		_, err := io.WriteString(stdout, doc.SkillMD)
+		return err
 	case "skill rollback":
 		if len(args) != 2 {
 			return usageErr("skill rollback <id> <version>")

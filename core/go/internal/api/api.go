@@ -114,6 +114,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/skills", auth(s.listSkills))
 	mux.Handle("GET /api/v1/skills/{id}", auth(s.getSkill))
 	mux.Handle("POST /api/v1/skills/import", auth(s.importSkill))
+	mux.Handle("POST /api/v1/skills/import-skill-md", auth(s.importSkillMD))
+	mux.Handle("GET /api/v1/skills/{id}/skill-md", auth(s.exportSkillMD))
 	mux.Handle("POST /api/v1/skills/{id}/{action}", auth(s.skillAction))
 	mux.HandleFunc("POST /api/v1/web/login", s.webOnly(s.webLogin))
 	mux.HandleFunc("POST /api/v1/web/logout", s.webOnly(s.webLogout))

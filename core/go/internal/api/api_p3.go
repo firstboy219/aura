@@ -130,6 +130,33 @@ func (s *Server) importSkill(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, sk)
 }
 
+// importSkillMD takes a SKILL.md in the open Agent Skills format (ADR-0088).
+func (s *Server) importSkillMD(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		SkillMD string `json:"skill_md"`
+	}
+	if err := decodeStrict(r, &in); err != nil {
+		s.mapErr(w, r, err)
+		return
+	}
+	out, err := s.Engine.ImportSkillMD(r.Context(), in.SkillMD)
+	if err != nil {
+		s.mapErr(w, r, err)
+		return
+	}
+	writeJSON(w, 200, out)
+}
+
+// exportSkillMD gives a skill as SKILL.md, to share with other agents (ADR-0088).
+func (s *Server) exportSkillMD(w http.ResponseWriter, r *http.Request) {
+	doc, err := s.Engine.ExportSkillMD(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.mapErr(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]string{"skill_md": doc})
+}
+
 func (s *Server) skillAction(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	switch r.PathValue("action") {

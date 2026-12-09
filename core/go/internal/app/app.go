@@ -249,6 +249,13 @@ func Build(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 		switch cfg.Tools.WebSearch.Provider {
 		case "wikipedia":
 			srch = tools.NewWikipedia(tools.NewGuard(), cfg.Tools.WebSearch.WikipediaLang)
+		case "searxng":
+			sx, err := tools.NewSearXNG(cfg.Tools.WebSearch.SearxngURL, cfg.Tools.WebSearch.SearxngEngines)
+			if err != nil {
+				st.Close()
+				return nil, err
+			}
+			srch = sx
 		case "brave":
 			key, err := a.secret(ctx, cfg.Tools.WebSearch.BraveKeyFile)
 			if err != nil {
@@ -357,8 +364,15 @@ func Build(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 			}
 			// plain HTTP first (about a second): Yahoo (Bing's index) and DuckDuckGo together; then the isolated browser's engines (Bing serves a headless browser unrelated
 			// results and DuckDuckGo a 403, so it is the second line, not the first); Wikipedia last (ADR-0068)
-			a.Engine.SetSearcher(tools.FirstWithResults{tools.Merged{tools.NewYahooHTML(tools.NewGuard()), tools.NewDuckDuckGoHTML(tools.NewGuard())},
-				browser.NewSearcher(bc, a.Egress, names, nil), wiki})
+			chain := tools.FirstWithResults{tools.Merged{tools.NewYahooHTML(tools.NewGuard()), tools.NewDuckDuckGoHTML(tools.NewGuard())},
+				browser.NewSearcher(bc, a.Egress, names, nil), wiki}
+			// a self-hosted SearXNG answers first when configured (ADR-0087): one API over several engines, no HTML scraping
+			if u := cfg.Tools.WebSearch.SearxngURL; u != "" {
+				if sx, err := tools.NewSearXNG(u, cfg.Tools.WebSearch.SearxngEngines); err == nil {
+					chain = append(tools.FirstWithResults{sx}, chain...)
+				}
+			}
+			a.Engine.SetSearcher(chain)
 		}
 	}
 	if n := a.Engine.RegisterActiveL2(ctx); n > 0 {

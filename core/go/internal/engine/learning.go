@@ -370,7 +370,7 @@ func (e *Engine) skillContext(ctx context.Context, t *task.Task) []map[string]an
 		var steps any
 		json.Unmarshal(s.Template, &steps)
 		out = append(out, map[string]any{"name": s.Name, "version": s.CurrentVersion, "triggers": s.Triggers, "steps": steps,
-			"notes": s.Notes, "source_task_id": s.SourceTaskID})
+			"notes": skillExcerpt(s.Notes, t.Objective, skillExcerptChars), "source_task_id": s.SourceTaskID})
 	}
 	return out
 }

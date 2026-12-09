@@ -65,6 +65,8 @@ var routeRole = map[string]string{
 	"DELETE /api/v1/memories/{id}":                       RoleOwner,
 	"POST /api/v1/skills/{id}/{action}":                  RoleOwner,
 	"POST /api/v1/skills/import":                         RoleOwner,
+	"POST /api/v1/skills/import-skill-md":                RoleOwner,
+	"GET /api/v1/skills/{id}/skill-md":                   RoleOwner,
 	"POST /api/v1/improvement/run":                       RoleOwner,
 	"POST /api/v1/browser/check":                         RoleOwner,
 	"GET /api/v1/browser/profiles":                       RoleOwner,
