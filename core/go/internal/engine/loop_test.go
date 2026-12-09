@@ -171,7 +171,7 @@ func TestExistenceCriterion(t *testing.T) {
 	for c, want := range map[string]string{"reports/summary.md exists": "reports/summary.md", "The file published/example.md has been created.": "published/example.md",
 		"`notes.txt` exists": "notes.txt", "output reports/a.csv is created": "reports/a.csv",
 		"reports/sorted.md exists in the workspace.": "reports/sorted.md", "The file reports/one-line.md was created in the workspace": "reports/one-line.md",
-		"reports/mean.md is saved": "reports/mean.md"} {
+		"reports/mean.md is saved": "reports/mean.md", "The file reports/mean.md is successfully written to the workspace.": "reports/mean.md"} {
 		if got, ok := existenceCriterion(c); !ok || got != want {
 			t.Fatalf("%q: %q %v", c, got, ok)
 		}

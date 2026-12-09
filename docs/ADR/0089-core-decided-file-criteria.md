@@ -22,3 +22,9 @@ Each failure triggered replans that rewrote the same file, then a failed task.
 ## Consequences
 Fewer model calls and replans on simple tasks; no criterion becomes easier to pass by assertion, since every new rule is checked
 against what the Core recorded. Tests: TestExistenceCriterion, TestNoOtherFilesCriterion, TestSourceLabelFound.
+
+## Addendum (2026-12-09, third eval run)
+- A source label may carry its own attributes (`source="file:P" trust="untrusted"`); any other text after it is not a label.
+- Existence phrasing also covers "is/was/has been successfully written … to/into the workspace".
+- A one-word quote also counts when it is a whole line of an evidence item (lists with one item per line, e.g. RFC 2606 names);
+  a word that is not a whole line still never matches on its own.

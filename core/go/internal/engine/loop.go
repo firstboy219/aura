@@ -1032,8 +1032,8 @@ func (e *Engine) verify(ctx context.Context, t *task.Task, criteria []string, ev
 	return failures, nil
 }
 
-var existenceRe = regexp.MustCompile(`(?i)^\s*(?:the\s+)?(?:file\s+|output\s+)?` + "`?" + `((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,5})` + "`?" + `\s+(?:file\s+)?(?:exists|is\s+(?:created|written|present|saved)|was\s+(?:created|written|saved)|has\s+been\s+(?:written|created|saved))` +
-	`(?:\s+(?:in|inside|within)\s+(?:the\s+)?(?:workspace|work\s+directory|working\s+directory))?\.?\s*$`)
+var existenceRe = regexp.MustCompile(`(?i)^\s*(?:the\s+)?(?:file\s+|output\s+)?` + "`?" + `((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,5})` + "`?" + `\s+(?:file\s+)?(?:exists|(?:is|was|has\s+been)\s+(?:successfully\s+)?(?:created|written|present|saved))` +
+	`(?:\s+(?:in|inside|within|to|into)\s+(?:the\s+)?(?:workspace|work\s+directory|working\s+directory))?\.?\s*$`)
 
 // existenceCriterion recognizes a criterion that only says a file exists
 // ("reports/a.md exists", "The file reports/a.md has been created.").
@@ -1049,7 +1049,7 @@ var (
 	noOtherFilesRe = regexp.MustCompile(`(?i)^\s*no\s+other\s+files?\s+(?:(?:are|were|is|was|have\s+been|has\s+been|got)\s+)?(?:written|created|modified|produced|changed|touched)` +
 		`(?:\s*(?:,|or|and)\s*(?:written|created|modified|produced|changed|touched))*(?:\s+(?:in|inside|within)\s+(?:the\s+)?workspace)?\.?\s*$`)
 	filePathRe    = regexp.MustCompile("`?(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.[A-Za-z0-9]{1,5}`?")
-	sourceLabelRe = regexp.MustCompile(`^\s*source\s*=\s*"?(file|observation):([^"\s]+)"?\s*$`)
+	sourceLabelRe = regexp.MustCompile(`^\s*source\s*=\s*"?(file|observation):([^"\s]+)"?(?:\s+[a-z_]+\s*=\s*"[^"]*")*\s*$`) // the label and its own attributes (trust="…"), nothing else
 )
 
 // noOtherFilesCriterion recognizes "No other files are written/created/modified": the Core knows every write of the task.
@@ -1089,6 +1089,12 @@ func quoteFound(quote string, evidence []evidenceItem) bool {
 		for _, ev := range evidence {
 			if w := normalizeText(ev.Content); len(w) == 1 && w[0] == q[0] {
 				return true
+			}
+			// or a whole line of it: a list with one word per line ("test", "example", …)
+			for _, line := range strings.Split(ev.Content, "\n") {
+				if w := normalizeText(line); len(w) == 1 && w[0] == q[0] {
+					return true
+				}
 			}
 		}
 		return false

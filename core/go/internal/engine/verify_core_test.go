@@ -33,7 +33,28 @@ func TestSourceLabelFound(t *testing.T) {
 	if sourceLabelFound(`source="observation:reports/mean.md"`, "reports/mean.md exists", ev) {
 		t.Fatal("kind must match")
 	}
+	if !sourceLabelFound(`source="file:reports/mean.md" trust="untrusted"`, "The file reports/mean.md is successfully written to the workspace.", ev) {
+		t.Fatal("a label with its own attributes is still only the label")
+	}
+	if sourceLabelFound(`source="file:reports/mean.md" mean is 83.875`, "reports/mean.md exists", ev) {
+		t.Fatal("extra text after the label is not a label")
+	}
 	if sourceLabelFound(`the file source="file:reports/mean.md" has the mean`, "reports/mean.md exists", ev) {
 		t.Fatal("only a bare label counts")
+	}
+}
+
+func TestOneWordQuoteMatchesAWholeLine(t *testing.T) {
+	ev := []evidenceItem{{Source: "reports/tlds.md", Kind: "file", Content: "# Reserved\ntest\nexample\ninvalid\nlocalhost\n"}}
+	for _, w := range []string{"test", "example", "localhost"} {
+		if !quoteFound(w, ev) {
+			t.Errorf("%q is a whole line of the file", w)
+		}
+	}
+	if quoteFound("reserved", ev) == false {
+		t.Error("a heading word alone on its line also counts")
+	}
+	if quoteFound("tes", ev) || quoteFound("com", ev) {
+		t.Error("a word that is no whole line must not match")
 	}
 }
