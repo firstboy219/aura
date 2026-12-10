@@ -710,6 +710,19 @@ def validate_plan(out: dict, granted: list[str]) -> dict:
     return {"steps": steps, "completion_criteria": criteria, "question": None}
 
 
+def complete_outputs(p: dict, missing: list[str], granted: list[str]) -> dict:
+    """Append a workspace.write step for each output file the objective names but the plan never writes."""
+    steps = list(p["steps"])
+    nxt = max((int(s.get("step_no") or 0) for s in steps), default=0) + 1
+    blank = {k: None for k in STEP_SCHEMA["required"]}
+    for i, path in enumerate(missing):
+        steps.append({**blank, "step_no": nxt + i, "tool_id": "workspace.write", "path": path,
+                      "description": f"Write {path} as the objective asks, from the results of the steps above"})
+    out = validate_plan({"steps": steps, "completion_criteria": p.get("completion_criteria") or []}, granted)
+    out["completed_outputs"] = list(missing)
+    return out
+
+
 def plan(ch: Channel, params: dict) -> dict:
     objective = str(params.get("objective", ""))
     granted = [t for t in params.get("granted_tools", []) if is_known_tool(t)]
@@ -779,6 +792,7 @@ def plan(ch: Channel, params: dict) -> dict:
         if may_answer and not out.get("steps"):
             return heard({"steps": [], "completion_criteria": [], "question": None})
         problem = ""
+        p, missing, delegation = None, [], ""
         try:
             p = validate_plan(out, granted)
             missing = missing_outputs(p, objective, attachments=params.get("attachments")) if "workspace.write" in granted else []
@@ -790,6 +804,11 @@ def plan(ch: Channel, params: dict) -> dict:
         except StepFailure as e:
             problem = str(e)
         if attempt == 1:
+            # A valid plan whose only gap is a named output file (seen 2026-12-10: JARVIS code tasks asking for brief.md, spec.md
+            # and review.md failed twice as invalid_plan on the local model) is completed here: one workspace.write per missing
+            # file, after every other step, so it is written from all the results. Nothing else in the plan is changed.
+            if p is not None and missing and not delegation and len(p["steps"]) + len(missing) <= MAX_STEPS:
+                return heard(complete_outputs(p, missing, granted))
             raise StepFailure(f"plan still invalid after one repair: {problem}", "invalid_plan")
         messages = messages + [{"role": "assistant", "content": json.dumps(out)[:8000]},
                                {"role": "user", "content": f"Your plan is not acceptable: {problem} Reply with the corrected plan."}]

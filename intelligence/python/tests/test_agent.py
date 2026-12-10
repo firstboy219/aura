@@ -118,11 +118,23 @@ def test_plan_missing_required_write_is_repaired_once():
     assert "never writes reports/summary.md" in core.seen[1]["params"]["messages"][-1]["content"]
 
 
-def test_plan_still_missing_write_fails():
+def test_plan_still_missing_write_is_completed_after_repair():
+    """2026-12-10: JARVIS code tasks failed as invalid_plan when the local model kept forgetting brief.md/spec.md/review.md."""
     no_write = {"steps": [PLAN["steps"][0]], "completion_criteria": ["x"]}
+    obj = "Fetch https://a.test/1 and write brief.md, spec.md and review.md"
+    core = FakeCore(req("task.plan", {"objective": obj, "granted_tools": ["web.fetch", "workspace.write"], "allow_domains": []}),
+                    [{"result": {"structured": no_write}}, {"result": {"structured": no_write}}])
+    r = core.run()["result"]
+    assert [s["path"] for s in r["steps"][1:]] == ["brief.md", "spec.md", "review.md"]
+    assert [s["step_no"] for s in r["steps"]] == [1, 2, 3, 4]
+    assert r["completed_outputs"] == ["brief.md", "spec.md", "review.md"]
+
+
+def test_plan_still_invalid_otherwise_fails():
+    bad = {"steps": [dict(PLAN["steps"][0], step_no=2)], "completion_criteria": ["x"]}
     core = FakeCore(req("task.plan", {"objective": "Fetch https://a.test/1 and write reports/summary.md",
                                       "granted_tools": ["web.fetch", "workspace.write"], "allow_domains": []}),
-                    [{"result": {"structured": no_write}}, {"result": {"structured": no_write}}])
+                    [{"result": {"structured": bad}}, {"result": {"structured": bad}}])
     assert core.run()["error"]["data"]["reason_code"] == "invalid_plan"
 
 
