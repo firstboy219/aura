@@ -510,3 +510,20 @@ def test_step_input_with_trailing_fields_keeps_the_first_object():
     import json
     raw = '{"command": "ls", "files_in": [], "files_out": [], "timeout_s": 120}, "tools": null, "brief": null'
     assert json.loads(agent.canonical_input(raw)) == {"command": "ls", "files_in": [], "files_out": [], "timeout_s": 120}
+
+
+def test_absolute_negatives_about_files_are_not_criteria():
+    """eval 2026-12-10 E04: a correct result failed verification on "No other files are written to the workspace"."""
+    got = agent.checkable_criteria(["reports/tax.md contains 1650000", "No other files are written to the workspace.",
+                                    "Only this file is created", "No additional files are produced"])
+    assert got == ["reports/tax.md contains 1650000"]
+
+
+def test_a_subagent_without_write_gets_no_unprovable_criteria():
+    """eval 2026-12-10 E11: a fetch-only subagent failed verification on "the output is written to a file"."""
+    fetch_only = {"steps": [PLAN["steps"][0]], "completion_criteria": ["The output is written to a file accessible for review."]}
+    obj = "[Subagent briefing from task 01ABC]\nFetch https://a.test/1 and summarize it."
+    core = FakeCore(req("task.plan", {"objective": obj, "granted_tools": ["web.fetch"], "allow_domains": ["a.test"]}),
+                    [{"result": {"structured": fetch_only}}])
+    r = core.run()["result"]
+    assert r["steps"][0]["tool_id"] == "web.fetch" and r["completion_criteria"] == []

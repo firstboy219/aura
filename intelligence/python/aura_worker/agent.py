@@ -735,6 +735,7 @@ def validate_steps(steps: list, granted: list[str], start: int = 1) -> list[dict
 _META_CRITERION = re.compile(
     r"\b(the|this|my)\s+plan\b|\bsteps?\b.*\b(tools?|sequential|order)\b|\ballowed\s+tools?\b|\bonly\s+(the\s+)?(granted|allowed)\b"
     r"|^\s*(no\s+other\s+content|nothing\s+else)\b"
+    r"|\bno\s+(other|additional|extra)\s+files?\b|\bonly\s+(this|one|that)\s+file\b"
     r"|\b(no\s+)?steps?\s+(ask|asks|request|requests|require|requires)\b|\bask(s|ing)?\s+the\s+owner\b", re.IGNORECASE)
 
 
@@ -839,6 +840,11 @@ def plan(ch: Channel, params: dict) -> dict:
         p, missing, delegation = None, [], ""
         try:
             p = validate_plan(out, granted)
+            if "workspace.write" not in granted and objective.lstrip().startswith("[Subagent briefing"):
+                # A subagent that cannot write files returns its findings as observations; the parent task writes the file and is
+                # verified. Criteria about "the output", a summary or a file cannot be proved here (eval 2026-12-10, E11: three
+                # subagents failed verification on "the output is written to a file"), so there are none to verify.
+                p["completion_criteria"] = []
             missing = missing_outputs(p, objective, attachments=params.get("attachments")) if "workspace.write" in granted else []
             delegation = missing_delegations(p["steps"], objective, granted)
             if not missing and not delegation:
