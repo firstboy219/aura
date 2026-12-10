@@ -107,3 +107,19 @@ func TestRupiah(t *testing.T) {
 		}
 	}
 }
+
+func TestGeoCandidates(t *testing.T) {
+	got := geoCandidates("Ancol, Jakarta Utara")
+	want := []string{"Ancol, Jakarta Utara", "Ancol", "Jakarta Utara", "Jakarta"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v want %v", got, want)
+		}
+	}
+	if g := geoCandidates("Bandung"); len(g) != 1 || g[0] != "Bandung" {
+		t.Fatalf("single name: %v", g)
+	}
+}

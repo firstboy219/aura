@@ -125,17 +125,51 @@ type geoPoint struct {
 	Admin1    string  `json:"admin1"`
 }
 
+// geocodeCity resolves a place. Open-Meteo's geocoder matches one name, so "Ancol, Jakarta Utara" finds nothing (2026-12-10:
+// the owner's weather step failed on exactly that). It tries the whole text, then each comma part from the most specific,
+// then the area's first word ("Jakarta" for "Jakarta Utara"): the nearest named place is a better answer than a failure.
 func (in *Info) geocodeCity(ctx context.Context, name string) (*geoPoint, error) {
-	var out struct {
-		Results []geoPoint `json:"results"`
+	var lastErr error
+	for _, q := range geoCandidates(name) {
+		var out struct {
+			Results []geoPoint `json:"results"`
+		}
+		if err := in.get(ctx, "geocoding-api.open-meteo.com", "/v1/search", url.Values{"name": {q}, "count": {"1"}, "language": {"id"}}, &out); err != nil {
+			lastErr = err
+			continue
+		}
+		if len(out.Results) > 0 {
+			return &out.Results[0], nil
+		}
 	}
-	if err := in.get(ctx, "geocoding-api.open-meteo.com", "/v1/search", url.Values{"name": {name}, "count": {"1"}, "language": {"id"}}, &out); err != nil {
-		return nil, err
+	if lastErr != nil {
+		return nil, lastErr
 	}
-	if len(out.Results) == 0 {
-		return nil, fmt.Errorf("%w: place %q not found", ErrSearch, name)
+	return nil, fmt.Errorf("%w: place %q not found", ErrSearch, name)
+}
+
+// geoCandidates lists the names to try, most specific first, without duplicates.
+func geoCandidates(name string) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s != "" && !seen[strings.ToLower(s)] {
+			seen[strings.ToLower(s)] = true
+			out = append(out, s)
+		}
 	}
-	return &out.Results[0], nil
+	add(name)
+	parts := strings.Split(name, ",")
+	for _, p := range parts {
+		add(p)
+	}
+	for _, p := range parts {
+		if f := strings.Fields(p); len(f) > 1 {
+			add(f[0])
+		}
+	}
+	return out
 }
 
 var weatherWords = map[int]string{0: "cerah", 1: "cerah berawan", 2: "berawan sebagian", 3: "berawan", 45: "berkabut", 48: "berkabut",
