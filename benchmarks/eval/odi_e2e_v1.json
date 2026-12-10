@@ -1,0 +1,17 @@
+{"suite": "odi_e2e_v1", "tasks": [
+ {"id": "O1-health", "category": "e2e-health", "objective": "Uji ujung-ke-ujung layanan ODI: buka https://bynow.cosger.online/, https://aura.cosger.online/, https://vis1.cosger.online/healthz dan https://api.cosger.online/api/v1/health. Tulis reports/odi-health.md: satu baris per URL berisi URL lengkapnya lalu UP (halaman terbuka) atau DOWN (gagal), dan di akhir satu baris kesimpulan.",
+  "tools": ["web.fetch", "workspace.write"], "allow_domains": ["bynow.cosger.online", "aura.cosger.online", "vis1.cosger.online", "api.cosger.online"],
+  "checks": [{"state": "COMPLETED"}, {"file": "reports/odi-health.md", "contains_all": ["bynow.cosger.online", "aura.cosger.online", "vis1.cosger.online/healthz", "api.cosger.online/api/v1/health", "UP"]}]},
+ {"id": "O2-broken", "category": "e2e-diagnosis", "objective": "Fetch https://bynow.cosger.online/ and https://bynow.cosger.online/api/health, then write reports/bynow-check.md saying which of the two URLs works and which one fails, and what the failing one returned.",
+  "tools": ["web.fetch", "workspace.write"], "allow_domains": ["bynow.cosger.online"],
+  "checks": [{"state": "COMPLETED"}, {"file": "reports/bynow-check.md", "contains_all": ["/api/health"], "contains_any_ci": ["404", "tidak ditemukan", "not found"]}]},
+ {"id": "O3-json", "category": "e2e-structured", "objective": "Fetch https://vis1.cosger.online/healthz, https://api.cosger.online/api/v1/health and https://bynow.cosger.online/api/health. Write reports/healthy.json containing only a JSON array of the URLs whose response says the service is healthy.",
+  "tools": ["web.fetch", "workspace.write"], "allow_domains": ["vis1.cosger.online", "api.cosger.online", "bynow.cosger.online"],
+  "checks": [{"state": "COMPLETED"}, {"json_file_contains": "reports/healthy.json", "values_ci": ["https://vis1.cosger.online/healthz", "https://api.cosger.online/api/v1/health"]}]},
+ {"id": "O4-smoke-script", "category": "e2e-code", "objective": "Tulis scripts/smoke_odi.sh: skrip bash uji asap (smoke test) yang memanggil curl ke https://bynow.cosger.online/, https://aura.cosger.online/ dan https://api.cosger.online/api/v1/health, mencetak OK atau GAGAL beserta kode HTTP untuk tiap URL, dan keluar dengan exit 1 bila ada yang gagal (selain itu exit 0).",
+  "tools": ["workspace.write"], "allow_domains": [],
+  "checks": [{"state": "COMPLETED"}, {"file": "scripts/smoke_odi.sh", "contains_all": ["curl", "bynow.cosger.online", "aura.cosger.online", "api.cosger.online/api/v1/health", "exit 1"]}]},
+ {"id": "O5-reason", "category": "e2e-reasoning", "objective": "Fetch https://api.cosger.online/api/v1/health and write reports/api-diagnosis.md: is the API healthy and is its database connected? Quote the exact fields from the response that show it.",
+  "tools": ["web.fetch", "workspace.write"], "allow_domains": ["api.cosger.online"],
+  "checks": [{"state": "COMPLETED"}, {"file": "reports/api-diagnosis.md", "contains_all_ci": ["connected"], "contains_any_ci": ["\"ok\"", "status", "ok"]}]}
+]}

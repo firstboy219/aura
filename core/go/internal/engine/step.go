@@ -196,6 +196,14 @@ func (e *Engine) observations(ctx context.Context, t *task.Task, before int) ([]
 	}
 	out := []observation{}
 	for _, s := range steps {
+		if s.StepNo < before && s.State != task.StepSucceeded && s.ToolID != nil && *s.ToolID == "web.fetch" {   // failed, or superseded by a replan
+			// A page that failed is a fact the later steps need (an end-to-end check reports "HTTP 404 from …"); without
+			// it the writer only knew "tool error" and the report could not say what the URL returned.
+			if d := e.fetchFailure(ctx, t.ID, s.ID); d != "" {
+				out = append(out, observation{StepNo: s.StepNo, ToolID: s.ToolID, Trust: "untrusted", Source: "web.fetch failed", Content: d})
+			}
+			continue
+		}
 		if s.StepNo >= before || s.State != task.StepSucceeded || s.ToolID == nil {
 			continue
 		}
@@ -215,6 +223,22 @@ func (e *Engine) observations(ctx context.Context, t *task.Task, before int) ([]
 		out = append(out, o)
 	}
 	return out, nil
+}
+
+// fetchFailure is the detail of the last TOOL_FAILED event of a web.fetch step ("tool_failed: HTTP 404 from https://…"), or "".
+func (e *Engine) fetchFailure(ctx context.Context, taskID, stepID string) string {
+	var raw string
+	if e.st.R.QueryRowContext(ctx, `select data_json from task_events where task_id=? and step_id=? and type='TOOL_FAILED' order by seq desc limit 1`,
+		taskID, stepID).Scan(&raw) != nil {
+		return ""
+	}
+	var d struct {
+		Detail string `json:"detail"`
+	}
+	if json.Unmarshal([]byte(raw), &d) != nil || d.Detail == "" {
+		return ""
+	}
+	return "fetch failed: " + strings.TrimPrefix(d.Detail, "tool_failed: ")
 }
 
 // serve handles one worker→Core request. Every request is authorized against

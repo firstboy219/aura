@@ -43,7 +43,15 @@ func countEvents(evs []task.Event, typ string) int {
 // A step that fails (HTTP 404) is recovered by a bounded replan instead of
 // failing the task.
 func TestFailedStepIsReplanned(t *testing.T) {
-	h := newHarness(t, harnessOpts{})
+	var sawFailure atomic.Bool
+	h := newHarness(t, harnessOpts{respond: func(r config.ModelRoute, req gateway.Request) gatewaytest.Reply {
+		for _, m := range req.Messages {
+			if strings.Contains(m.Content, "fetch failed: HTTP 404 from") {
+				sawFailure.Store(true) // the later steps are told what the failed URL returned
+			}
+		}
+		return goodModel(r, req)
+	}})
 	tk := h.submit("Fetch http://fixture.test/missing and http://fixture.test/one, then write reports/summary.md with a summary.", nil)
 	done := h.wait(tk.ID, task.Succeeded, task.Failed)
 	evs := h.events(tk.ID)
@@ -56,6 +64,9 @@ func TestFailedStepIsReplanned(t *testing.T) {
 	}
 	if countEvents(evs, "VERIFIED") != 1 {
 		t.Fatal("not verified")
+	}
+	if !sawFailure.Load() {
+		t.Fatal("the failed fetch (HTTP 404) never reached the model as an observation")
 	}
 }
 
