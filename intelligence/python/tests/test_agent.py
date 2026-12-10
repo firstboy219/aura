@@ -504,3 +504,9 @@ def test_step_input_with_raw_newlines_is_repaired():
     assert "\n" in raw
     got = json.loads(agent.canonical_input(raw))
     assert got["command"] == "python3 << 'EOF'\nprint(1)\nEOF"
+
+
+def test_step_input_with_trailing_fields_keeps_the_first_object():
+    import json
+    raw = '{"command": "ls", "files_in": [], "files_out": [], "timeout_s": 120}, "tools": null, "brief": null'
+    assert json.loads(agent.canonical_input(raw)) == {"command": "ls", "files_in": [], "files_out": [], "timeout_s": 120}

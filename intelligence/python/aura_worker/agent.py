@@ -660,6 +660,14 @@ def canonical_input(text: Any) -> str | None:
         try:
             return json.dumps(json.loads(candidate, strict=False), ensure_ascii=False)
         except ValueError:
+            pass
+        # "Extra data": a complete object followed by the next fields of the step (seen 2026-12-10: `{...}, "tools": null`).
+        # The first complete object is the input; what follows belongs to other fields and is dropped.
+        try:
+            obj, _end = json.JSONDecoder(strict=False).raw_decode(candidate.lstrip())
+            if isinstance(obj, dict):
+                return json.dumps(obj, ensure_ascii=False)
+        except ValueError:
             continue
     return None
 
