@@ -483,3 +483,24 @@ def test_planner_lets_unobtainable_items_be_reported_as_unavailable():
     from aura_worker import agent
 
     assert "stated as unavailable" in agent.PLANNER_SYSTEM and "tidak tersedia" in agent.PLANNER_SYSTEM
+
+
+def test_step_input_with_bad_quote_escape_is_repaired_to_canonical_json():
+    """2026-12-10: a planned shell heredoc held \\' inside a JSON string; worker and Core read different commands -> denied."""
+    import json
+    bad = '{"command": "python3 << \\\'EOF\\\'\\nprint(1)\\nEOF", "files_in": [], "files_out": ["change.diff"], "timeout_s": 120}'
+    with pytest.raises(ValueError):
+        json.loads(bad)
+    steps = agent.validate_steps([{"step_no": 1, "description": "edit", "tool_id": "shell.run", "input": bad}], ["shell.run"])
+    got = json.loads(steps[0]["input"])
+    assert got["command"] == "python3 << 'EOF'\nprint(1)\nEOF" and got["files_out"] == ["change.diff"]
+    with pytest.raises(agent.StepFailure):
+        agent.validate_steps([{"step_no": 1, "description": "x", "tool_id": "shell.run", "input": "{not json"}], ["shell.run"])
+
+
+def test_step_input_with_raw_newlines_is_repaired():
+    import json
+    raw = '{"command": "python3 << \'EOF\'\nprint(1)\nEOF", "files_in": [], "files_out": [], "timeout_s": 60}'.replace("\\n", "\n")
+    assert "\n" in raw
+    got = json.loads(agent.canonical_input(raw))
+    assert got["command"] == "python3 << 'EOF'\nprint(1)\nEOF"

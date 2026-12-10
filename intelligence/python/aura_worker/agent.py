@@ -645,6 +645,35 @@ def is_arithmetic(expression: Any) -> bool:
     return isinstance(expression, str) and bool(expression.strip()) and bool(_ARITHMETIC.match(expression))
 
 
+_BAD_QUOTE_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\'")
+
+
+def canonical_input(text: Any) -> str | None:
+    """A step's input as canonical JSON, or None if it is not JSON even after the one repair below. Seen 2026-12-10: the local model
+    wrote a shell heredoc with \\' inside a JSON string (not a JSON escape). The worker could not read the planned command, asked the
+    model for a new one, and the Core denied it as arguments_differ_from_plan. Both sides must read the same planned input."""
+    if not isinstance(text, str):
+        return json.dumps(text, ensure_ascii=False) if isinstance(text, (dict, list)) else None
+    for candidate in (text, _BAD_QUOTE_ESCAPE.sub(lambda m: m.group(1) + "'", text)):
+        # strict=False also accepts raw newlines/tabs inside strings (a heredoc written literally); the result is re-serialized,
+        # so the Core's strict Go decoder reads exactly what the worker reads.
+        try:
+            return json.dumps(json.loads(candidate, strict=False), ensure_ascii=False)
+        except ValueError:
+            continue
+    return None
+
+
+def json_error(text: Any) -> str:
+    """Where a JSON text breaks, with a short excerpt (for the repair prompt and the trace)."""
+    try:
+        json.loads(text, strict=False)
+        return "ok"
+    except ValueError as e:
+        pos = getattr(e, "pos", 0) or 0
+        return f"{getattr(e, 'msg', str(e))} at char {pos}: ...{str(text)[max(0, pos - 40):pos + 40]!r}..."
+
+
 def validate_steps(steps: list, granted: list[str], start: int = 1) -> list[dict]:
     if not 1 <= len(steps) <= MAX_STEPS:
         raise StepFailure(f"plan has {len(steps)} steps (1..{MAX_STEPS} allowed)", "invalid_plan")
@@ -678,6 +707,13 @@ def validate_steps(steps: list, granted: list[str], start: int = 1) -> list[dict
             inp = _parse_json(s.get("input"))
             if not isinstance(inp, dict) or not isinstance(inp.get(field), str):
                 raise StepFailure(f'step {i}: {tool} needs input {{"{field}": "..."}}', "invalid_plan")
+        if s.get("input") not in (None, ""):
+            fixed = canonical_input(s.get("input"))
+            if fixed is not None:
+                s = dict(s, input=fixed)
+            elif tool == "shell.run":
+                raise StepFailure(f"step {i}: shell.run input is not valid JSON [{json_error(s.get('input'))}] (write it as a JSON object; inside a JSON string use \\\" "
+                                  "for a double quote and a plain ' for a single quote — \\' is not a JSON escape)", "invalid_plan")
         step = {"step_no": i, "description": str(s.get("description", ""))[:500], "tool_id": tool}
         for f in ("url", "path", "query", "expression", "key", "until", "brief", "input"):
             v = s.get(f)
